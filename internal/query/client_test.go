@@ -902,7 +902,7 @@ func TestClient(t *testing.T) {
 				client.EXPECT().ExecuteQuery(gomock.Any(), gomock.Any()).Return(stream, nil)
 
 				return newTestSessionWithClient("123", client, true), nil
-			}), "")
+			}), "", options.ExecuteSettings())
 			require.NoError(t, err)
 		})
 
@@ -1002,7 +1002,7 @@ func TestClient(t *testing.T) {
 
 			r, err := clientQuery(ctx, testPool(t, func(context.Context) (*Session, error) {
 				return newTestSessionWithClient("123", client, true), nil
-			}), "")
+			}), "", options.ExecuteSettings())
 			require.NoError(t, err)
 
 			{
@@ -1125,7 +1125,7 @@ func TestClient(t *testing.T) {
 
 			r, err := clientQuery(ctx, testPool(t, func(context.Context) (*Session, error) {
 				return newTestSessionWithClient("123", client, true), nil
-			}), "")
+			}), "", options.ExecuteSettings())
 			require.NoError(t, err)
 
 			{
@@ -1248,7 +1248,7 @@ func TestClient(t *testing.T) {
 
 			r, err := clientQuery(ctx, testPool(t, func(context.Context) (*Session, error) {
 				return newTestSessionWithClient("123", client, true), nil
-			}), "")
+			}), "", options.ExecuteSettings())
 			require.NoError(t, err)
 
 			{
@@ -1328,7 +1328,7 @@ func TestClient(t *testing.T) {
 
 			_, err := clientQuery(executeCtx, testPool(t, func(context.Context) (*Session, error) {
 				return newTestSessionWithClient("123", client, true), nil
-			}), "")
+			}), "", options.ExecuteSettings())
 
 			require.ErrorIs(t, err, context.Canceled)
 		})
@@ -1359,7 +1359,7 @@ func TestClient(t *testing.T) {
 
 			r, err := clientQuery(ctx, testPool(t, func(context.Context) (*Session, error) {
 				return newTestSessionWithClient("123", client, true), nil
-			}), "")
+			}), "", options.ExecuteSettings())
 			require.NoError(t, err)
 
 			rs, err := r.NextResultSet(ctx)

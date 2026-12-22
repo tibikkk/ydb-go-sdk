@@ -30,7 +30,7 @@ type executeSettings interface {
 	StatsMode() options.StatsMode
 	StatsCallback() func(stats stats.QueryStats)
 	CommitTimestampCallback() func(*querytimestamp.VirtualTimestamp)
-	TxControl() options.TxControl
+	TxControl() *Ydb_Query.TransactionControl
 	Syntax() options.Syntax
 	Params() params.Parameters
 	CallOptions() []grpc.CallOption
@@ -87,7 +87,7 @@ func executeQueryRequest(
 	request := &Ydb_Query.ExecuteQueryRequest{
 		SessionId: sessionID,
 		ExecMode:  Ydb_Query.ExecMode(cfg.ExecMode()),
-		TxControl: cfg.TxControl().ToYdbQueryTransactionControl(),
+		TxControl: cfg.TxControl(),
 		Query: &Ydb_Query.ExecuteQueryRequest_QueryContent{
 			QueryContent: &Ydb_Query.QueryContent{
 				Syntax: Ydb_Query.Syntax(cfg.Syntax()),

@@ -4,6 +4,7 @@ import (
 	"github.com/ydb-platform/ydb-go-genproto/protos/Ydb_Issue"
 	"github.com/ydb-platform/ydb-go-genproto/protos/Ydb_Query"
 	"google.golang.org/grpc"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/ydb-platform/ydb-go-sdk/v3/internal/params"
 	"github.com/ydb-platform/ydb-go-sdk/v3/internal/query/arrow"
@@ -30,12 +31,6 @@ type (
 	ExecMode  Ydb_Query.ExecMode
 	StatsMode Ydb_Query.StatsMode
 
-	TxControl interface {
-		ToYdbQueryTransactionControl() *Ydb_Query.TransactionControl
-
-		Commit() bool
-	}
-
 	// executeSettings is a holder for execute settings
 	executeSettings struct {
 		syntax                  Syntax
@@ -46,8 +41,10 @@ type (
 		statsCallback           func(queryStats stats.QueryStats)
 		commitTimestampCallback func(*querytimestamp.VirtualTimestamp)
 		callOptions             []grpc.CallOption
-		txControl               *tx.Control
-		txControlCount          int
+		txControl               *Ydb_Query.TransactionControl
+		txControlSet            bool
+		isolationConflict       bool
+		withCommit              bool
 		hasIsolation            bool
 		retryOptions            []retry.Option
 		issueCallback           func(issues []*Ydb_Issue.IssueMessage)
@@ -125,12 +122,20 @@ func (t txCommitOption) applyExecuteOption(s *executeSettings) {
 		// query without tx control is executed in implicit transaction, nothing to commit
 		return
 	}
-	s.txControl = tx.WithCommit(s.txControl)
+	s.withCommit = true
 }
 
 func (txControl *txControlOption) applyExecuteOption(s *executeSettings) {
-	s.txControlCount++
-	s.txControl = (*tx.Control)(txControl)
+	control := (*tx.Control)(txControl).ToYdbQueryTransactionControl()
+	if s.txControlSet {
+		if !proto.Equal(s.txControl, control) {
+			s.isolationConflict = true
+		}
+
+		return
+	}
+	s.txControlSet = true
+	s.txControl = control
 }
 
 func (txControl *txControlOption) thisOptionIsNotForExecuteOnTx() {}
@@ -188,7 +193,6 @@ func defaultExecuteSettings() executeSettings {
 		syntax:    SyntaxYQL,
 		execMode:  ExecModeExecute,
 		statsMode: StatsModeNone,
-		txControl: tx.DefaultTxControl(),
 		params:    &params.Params{},
 		label:     defaultLabel,
 	}
@@ -200,16 +204,17 @@ func ExecuteSettings(opts ...Execute) *executeSettings {
 	for _, opt := range opts {
 		if opt != nil {
 			opt.applyExecuteOption(&settings)
-			if settings.HasIsolationConflict() {
-				break
-			}
 		}
+	}
+
+	if settings.withCommit {
+		settings.txControl.CommitTx = true
 	}
 
 	return &settings
 }
 
-func (s *executeSettings) TxControl() TxControl {
+func (s *executeSettings) TxControl() *Ydb_Query.TransactionControl {
 	return s.txControl
 }
 
@@ -254,7 +259,7 @@ func (s *executeSettings) HasIsolation() bool {
 }
 
 func (s *executeSettings) HasIsolationConflict() bool {
-	return s.txControlCount > 1
+	return s.isolationConflict
 }
 
 type arrowOption struct {

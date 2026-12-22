@@ -35,10 +35,11 @@ For a standalone query, an explicit level starts and commits a transaction in on
 Without one, the server chooses the mode. `DoTx` defaults to `query.SerializableRW`.
 Queries on an open transaction inherit its isolation level. Passing a level to them returns an error.
 
-Choose the transaction mode only once per call. Passing two levels, two `WithTxControl` or
-`WithTxSettings` options, or mixing a level with either option returns an error even if the
-values match. An explicit `ImplicitTxControl()` or transaction ID counts as a choice.
-`WithCommit()` does not select a mode. `ExecuteScript` rejects isolation levels.
+The SDK accepts equivalent transaction options in any order. For example, `query.SnapshotRO`
+and `query.WithTxControl(query.SnapshotReadOnlyTxControl())` both request a committed snapshot read.
+A different mode, transaction ID or commit flag returns an error before execution.
+The separate `query.WithCommit()` option still applies when a control is repeated.
+An explicit `query.ImplicitTxControl()` conflicts with a named level. `ExecuteScript` rejects isolation levels.
 
 Use `query.OnlineRO`, `query.OnlineROWithInconsistentReads` and `query.StaleRO` for standalone reads.
 YDB rejects these modes with `BAD_REQUEST` on a separate `BeginTransaction` request.

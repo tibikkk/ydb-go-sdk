@@ -1,6 +1,8 @@
 package options
 
 import (
+	"google.golang.org/protobuf/proto"
+
 	"github.com/ydb-platform/ydb-go-sdk/v3/internal/query/gtrace"
 	"github.com/ydb-platform/ydb-go-sdk/v3/internal/tx"
 	"github.com/ydb-platform/ydb-go-sdk/v3/retry"
@@ -37,9 +39,10 @@ type (
 	doTxSettings struct {
 		doSettings
 
-		txSettings      tx.Settings
-		txSettingsCount int
-		lazyTx          *bool
+		txSettings        tx.Settings
+		txSettingsSet     bool
+		isolationConflict bool
+		lazyTx            *bool
 	}
 
 	RetryOptionsOption []retry.Option
@@ -95,7 +98,7 @@ func (s *doTxSettings) TxSettings() tx.Settings {
 }
 
 func (s *doTxSettings) HasIsolationConflict() bool {
-	return s.txSettingsCount > 1
+	return s.isolationConflict
 }
 
 func (s *doTxSettings) LazyTx() *bool {
@@ -120,7 +123,14 @@ func (opts RetryOptionsOption) applyDoTxOption(s *doTxSettings) {
 }
 
 func (opt doTxSettingsOption) applyDoTxOption(opts *doTxSettings) {
-	opts.txSettingsCount++
+	if opts.txSettingsSet {
+		if !proto.Equal(opts.txSettings.ToYdbQuerySettings(), opt.txSettings.ToYdbQuerySettings()) {
+			opts.isolationConflict = true
+		}
+
+		return
+	}
+	opts.txSettingsSet = true
 	opts.txSettings = opt.txSettings
 }
 
@@ -187,9 +197,6 @@ func ParseDoTxOpts(t *trace.Query, opts ...DoTxOption) (s *doTxSettings) {
 	for _, opt := range opts {
 		if opt != nil {
 			opt.applyDoTxOption(s)
-			if s.HasIsolationConflict() {
-				break
-			}
 		}
 	}
 

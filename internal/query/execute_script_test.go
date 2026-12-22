@@ -49,7 +49,8 @@ func TestClientExecuteScriptOperationParams(t *testing.T) {
 
 	ctx := operation.WithCancelAfter(operation.WithTimeout(t.Context(), 5*time.Second), 3*time.Second)
 
-	op, err := c.ExecuteScript(ctx, "SELECT 1", time.Hour)
+	implicit := query.WithTxControl(query.ImplicitTxControl())
+	op, err := c.ExecuteScript(ctx, "SELECT 1", time.Hour, implicit, implicit)
 	require.NoError(t, err)
 	require.Equal(t, "123", op.ID)
 
@@ -68,6 +69,8 @@ func TestExecuteScriptRejectsIsolation(t *testing.T) {
 	require.ErrorIs(t, err, errScriptIsolation)
 
 	control := query.WithTxControl(query.ImplicitTxControl())
-	_, err = c.ExecuteScript(t.Context(), "SELECT 1", time.Hour, control, control)
-	require.ErrorIs(t, err, errMultipleTxOptions)
+	_, err = c.ExecuteScript(t.Context(), "SELECT 1", time.Hour,
+		control, query.WithTxControl(query.StaleReadOnlyTxControl()),
+	)
+	require.ErrorIs(t, err, errConflictingTxOptions)
 }

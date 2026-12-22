@@ -107,6 +107,38 @@ func TestClient_DoTx_CallLevelTrace(t *testing.T) {
 	require.Equal(t, 1, onTxExecCalled, "call-level OnTxExec must be invoked inside DoTx")
 }
 
+func TestClient_DoTx_ConflictingIsolationTrace(t *testing.T) {
+	c := testClientWithDriverTrace(t, NewMockQueryServiceClient(gomock.NewController(t)), &trace.Query{})
+	var starts, completions int
+	tr := query.WithTrace(&trace.Query{
+		OnDoTx: func(info trace.QueryDoTxStartInfo) func(trace.QueryDoTxDoneInfo) {
+			starts++
+			require.Equal(t, "conflict", info.Label)
+
+			return func(done trace.QueryDoTxDoneInfo) {
+				completions++
+				require.ErrorIs(t, done.Error, errConflictingTxOptions)
+				require.Zero(t, done.Attempts)
+			}
+		},
+	})
+	label := query.WithLabel("conflict")
+	for _, opts := range [][]query.DoTxOption{
+		{tr, label, query.SnapshotRO, query.SerializableRW},
+		{query.SnapshotRO, query.SerializableRW, tr, label},
+	} {
+		starts, completions = 0, 0
+		err := c.DoTx(t.Context(), func(context.Context, query.TxActor) error {
+			t.Fatal("unexpected transaction callback")
+
+			return nil
+		}, opts...)
+		require.ErrorIs(t, err, errConflictingTxOptions)
+		require.Equal(t, 1, starts)
+		require.Equal(t, 1, completions)
+	}
+}
+
 func TestClient_DoTxSnapshotRO(t *testing.T) {
 	t.Run("Eager", func(t *testing.T) {
 		ctrl := gomock.NewController(t)

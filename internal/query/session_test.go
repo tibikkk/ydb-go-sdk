@@ -512,6 +512,21 @@ func TestSessionClosedOnInitialArrowError(t *testing.T) {
 	})
 }
 
+func TestSessionQueryArrowWrappedTxOptions(t *testing.T) {
+	type wrapped struct{ query.TransactionOption }
+
+	s := newTestSessionWithClient("s", NewMockQueryServiceClient(gomock.NewController(t)), false)
+	for _, opt := range []query.TransactionOption{
+		query.WithSerializableReadWrite(),
+		query.WithStrictSerializableReadWrite(),
+		query.WithSnapshotReadWrite(),
+	} {
+		control := query.TxControl(query.BeginTx(wrapped{opt}))
+		_, err := s.QueryArrow(t.Context(), "SELECT 1", query.WithTxControl(control))
+		require.ErrorIs(t, err, query.ErrTxControlWithoutCommit)
+	}
+}
+
 func TestSessionQueryArrowTxControl(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	client := NewMockQueryServiceClient(ctrl)

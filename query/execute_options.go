@@ -35,13 +35,13 @@ func WithParameters(parameters params.Parameters) ExecuteOption {
 }
 
 // WithTxControl sets the transaction control for a query.
-// Pass this option at most once. It cannot be combined with an [Isolation].
+// Repeated controls or an [Isolation] must specify the same transaction, mode and commit flag.
 func WithTxControl(txControl *tx.Control) ExecuteOption {
 	return options.WithTxControl(txControl)
 }
 
 // WithTxSettings configures [Client.DoTx] with existing transaction settings.
-// Pass this option at most once. It cannot be combined with an [Isolation].
+// Repeated settings or an [Isolation] must select the same transaction mode.
 func WithTxSettings(txSettings tx.Settings) options.DoTxOption {
 	return options.WithTxSettings(txSettings)
 }

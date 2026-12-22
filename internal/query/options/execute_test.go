@@ -39,7 +39,7 @@ func TestExecuteSettings(t *testing.T) {
 			settings: executeSettings{
 				execMode:  ExecModeExecute,
 				statsMode: StatsModeNone,
-				txControl: tx.NewControl(tx.WithTxID("test")),
+				txControl: tx.NewControl(tx.WithTxID("test")).ToYdbQueryTransactionControl(),
 				syntax:    SyntaxYQL,
 				params:    &params.Params{},
 			},
@@ -52,7 +52,7 @@ func TestExecuteSettings(t *testing.T) {
 			settings: executeSettings{
 				execMode:  ExecModeExecute,
 				statsMode: StatsModeFull,
-				txControl: tx.NewControl(tx.WithTxID("")),
+				txControl: tx.NewControl(tx.WithTxID("")).ToYdbQueryTransactionControl(),
 				syntax:    SyntaxYQL,
 				params:    &params.Params{},
 			},
@@ -65,7 +65,7 @@ func TestExecuteSettings(t *testing.T) {
 			settings: executeSettings{
 				execMode:  ExecModeExplain,
 				statsMode: StatsModeNone,
-				txControl: tx.NewControl(tx.WithTxID("")),
+				txControl: tx.NewControl(tx.WithTxID("")).ToYdbQueryTransactionControl(),
 				syntax:    SyntaxYQL,
 				params:    &params.Params{},
 			},
@@ -78,7 +78,7 @@ func TestExecuteSettings(t *testing.T) {
 			settings: executeSettings{
 				execMode:  ExecModeExecute,
 				statsMode: StatsModeNone,
-				txControl: tx.NewControl(tx.WithTxID("")),
+				txControl: tx.NewControl(tx.WithTxID("")).ToYdbQueryTransactionControl(),
 				syntax:    SyntaxPostgreSQL,
 				params:    &params.Params{},
 			},
@@ -91,7 +91,7 @@ func TestExecuteSettings(t *testing.T) {
 			settings: executeSettings{
 				execMode:  ExecModeExecute,
 				statsMode: StatsModeNone,
-				txControl: tx.NewControl(tx.WithTxID("")),
+				txControl: tx.NewControl(tx.WithTxID("")).ToYdbQueryTransactionControl(),
 				syntax:    SyntaxYQL,
 				params:    &params.Params{},
 				callOptions: []grpc.CallOption{
@@ -109,7 +109,7 @@ func TestExecuteSettings(t *testing.T) {
 			settings: executeSettings{
 				execMode:  ExecModeExecute,
 				statsMode: StatsModeNone,
-				txControl: tx.NewControl(tx.WithTxID("")),
+				txControl: tx.NewControl(tx.WithTxID("")).ToYdbQueryTransactionControl(),
 				syntax:    SyntaxYQL,
 				params:    params.Builder{}.Param("$a").Text("A").Build(),
 			},
@@ -122,7 +122,7 @@ func TestExecuteSettings(t *testing.T) {
 			settings: executeSettings{
 				execMode:  ExecModeExecute,
 				statsMode: StatsModeNone,
-				txControl: tx.NewControl(tx.WithTxID(""), tx.CommitTx()),
+				txControl: tx.NewControl(tx.WithTxID(""), tx.CommitTx()).ToYdbQueryTransactionControl(),
 				syntax:    SyntaxYQL,
 				params:    &params.Params{},
 			},
@@ -135,7 +135,7 @@ func TestExecuteSettings(t *testing.T) {
 			settings: executeSettings{
 				execMode:     ExecModeExecute,
 				statsMode:    StatsModeNone,
-				txControl:    tx.NewControl(tx.WithTxID("")),
+				txControl:    tx.NewControl(tx.WithTxID("")).ToYdbQueryTransactionControl(),
 				syntax:       SyntaxYQL,
 				params:       &params.Params{},
 				resourcePool: "test-pool-id",
@@ -153,10 +153,7 @@ func TestExecuteSettings(t *testing.T) {
 			require.Equal(t, tt.settings.ExecMode(), settings.ExecMode())
 			require.Equal(t, tt.settings.StatsMode(), settings.StatsMode())
 			require.Equal(t, tt.settings.ResourcePool(), settings.ResourcePool())
-			require.Equal(t,
-				tt.settings.TxControl().ToYdbQueryTransactionControl().String(),
-				settings.TxControl().ToYdbQueryTransactionControl().String(),
-			)
+			require.Equal(t, tt.settings.TxControl().String(), settings.TxControl().String())
 			require.Equal(t, must(tt.settings.Params().ToYDB()), must(settings.Params().ToYDB()))
 			require.Equal(t, tt.settings.CallOptions(), settings.CallOptions())
 		})
@@ -168,7 +165,7 @@ func TestWithCommitWithoutTxControl(t *testing.T) {
 	require.NotPanics(t, func() {
 		settings = ExecuteSettings(WithCommit())
 	})
-	require.Nil(t, settings.TxControl().ToYdbQueryTransactionControl())
+	require.Nil(t, settings.TxControl())
 }
 
 func must[T any](v T, err error) T {

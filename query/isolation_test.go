@@ -27,11 +27,33 @@ func TestIsolation(t *testing.T) {
 		control := query.TxControl(query.BeginTx(settings...), query.CommitTx())
 		execute := options.ExecuteSettings(tt.isolation)
 		require.True(t, execute.HasIsolation())
-		require.True(t, proto.Equal(
-			control.ToYdbQueryTransactionControl(), execute.TxControl().ToYdbQueryTransactionControl(),
-		), "isolation %d", tt.isolation)
+		require.True(t, proto.Equal(control.ToYdbQueryTransactionControl(), execute.TxControl()),
+			"isolation %d", tt.isolation)
 		require.Equal(t, settings, tt.isolation.TxSettings())
 		require.Equal(t, settings, options.ParseDoTxOpts(nil, tt.isolation).TxSettings())
+
+		legacyControl := query.WithTxControl(control)
+		legacySettings := query.WithTxSettings(settings)
+		for _, opts := range [][]query.ExecuteOption{
+			{tt.isolation, tt.isolation},
+			{tt.isolation, legacyControl},
+			{legacyControl, tt.isolation},
+			{legacyControl, legacyControl},
+		} {
+			got := options.ExecuteSettings(opts...)
+			require.False(t, got.HasIsolationConflict())
+			require.True(t, proto.Equal(execute.TxControl(), got.TxControl()))
+		}
+		for _, opts := range [][]query.DoTxOption{
+			{tt.isolation, tt.isolation},
+			{tt.isolation, legacySettings},
+			{legacySettings, tt.isolation},
+			{legacySettings, legacySettings},
+		} {
+			got := options.ParseDoTxOpts(nil, opts...)
+			require.False(t, got.HasIsolationConflict())
+			require.Equal(t, settings, got.TxSettings())
+		}
 	}
 }
 
@@ -42,7 +64,7 @@ func TestIsolationWithCommit(t *testing.T) {
 	} {
 		settings := options.ExecuteSettings(opts...)
 		require.False(t, settings.HasIsolationConflict())
-		control := settings.TxControl().ToYdbQueryTransactionControl()
+		control := settings.TxControl()
 		require.NotNil(t, control.GetBeginTx().GetSnapshotReadOnly())
 		require.True(t, control.GetCommitTx())
 	}

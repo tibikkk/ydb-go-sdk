@@ -574,7 +574,7 @@ func TestTransactionRejectsIsolation(t *testing.T) {
 	}
 }
 
-func TestSessionRejectsMultipleTxOptions(t *testing.T) {
+func TestSessionRejectsConflictingTxOptions(t *testing.T) {
 	s := newTestSessionWithClient("s", NewMockQueryServiceClient(gomock.NewController(t)), false)
 	implicit := query.WithTxControl(query.ImplicitTxControl())
 	control := query.WithTxControl(query.StaleReadOnlyTxControl())
@@ -583,13 +583,16 @@ func TestSessionRejectsMultipleTxOptions(t *testing.T) {
 	for _, opts := range [][]query.ExecuteOption{
 		{query.SnapshotRO, query.SerializableRW},
 		{query.SerializableRW, query.SnapshotRO},
-		{query.SnapshotRO, query.SnapshotRO},
+		{query.SnapshotRO, query.SerializableRW, query.SnapshotRO},
 		{query.SnapshotRO, implicit},
 		{implicit, query.SnapshotRO},
 		{control, query.SnapshotRO},
 		{query.SnapshotRO, control},
 		{control, implicit},
-		{control, control},
+		{query.SnapshotRO, query.WithTxControl(query.TxControl(query.BeginTx(query.WithSnapshotReadOnly())))},
+		{query.OnlineRO, query.OnlineROWithInconsistentReads},
+		{withID, query.WithTxControl(query.TxControl(query.WithTxID("other")))},
+		{withID, query.WithTxControl(query.TxControl(query.WithTxID("active"), query.CommitTx()))},
 		{withID, query.SerializableRW},
 		{query.SerializableRW, withID},
 		{withID, query.WithCommit(), query.SerializableRW},
@@ -598,14 +601,14 @@ func TestSessionRejectsMultipleTxOptions(t *testing.T) {
 		{query.SnapshotRO, query.WithTxControl(query.SerializableReadWriteTxControl()), query.WithCommit()},
 	} {
 		err := s.Exec(t.Context(), "UPSERT INTO t (id) VALUES (1)", opts...)
-		require.ErrorIs(t, err, errMultipleTxOptions)
+		require.ErrorIs(t, err, errConflictingTxOptions)
 		_, err = s.QueryArrow(t.Context(), "SELECT 1", opts...)
-		require.ErrorIs(t, err, errMultipleTxOptions)
+		require.ErrorIs(t, err, errConflictingTxOptions)
 		require.False(t, txControl.Commit())
 	}
 }
 
-func TestDoTxRejectsMultipleTxOptions(t *testing.T) {
+func TestDoTxRejectsConflictingTxOptions(t *testing.T) {
 	c := testClientWithDriverTrace(t, NewMockQueryServiceClient(gomock.NewController(t)), &trace.Query{})
 	defer func() { _ = c.Close(t.Context()) }()
 
@@ -613,10 +616,11 @@ func TestDoTxRejectsMultipleTxOptions(t *testing.T) {
 	for _, opts := range [][]query.DoTxOption{
 		{query.SnapshotRO, query.SerializableRW},
 		{query.SerializableRW, query.SnapshotRO},
-		{query.SnapshotRO, query.SnapshotRO},
+		{query.SnapshotRO, query.SerializableRW, query.SnapshotRO},
 		{settings, query.SnapshotRO},
 		{query.SnapshotRO, settings},
-		{settings, settings},
+		{settings, query.WithTxSettings(query.SnapshotRO.TxSettings())},
+		{query.OnlineRO, query.OnlineROWithInconsistentReads},
 		{settings, query.WithTxSettings(nil)},
 	} {
 		err := c.DoTx(t.Context(), func(context.Context, query.TxActor) error {
@@ -624,7 +628,7 @@ func TestDoTxRejectsMultipleTxOptions(t *testing.T) {
 
 			return nil
 		}, opts...)
-		require.ErrorIs(t, err, errMultipleTxOptions)
+		require.ErrorIs(t, err, errConflictingTxOptions)
 	}
 }
 
@@ -648,13 +652,13 @@ func TestTransactionExecuteSettingsWithTxControl(t *testing.T) {
 		// Should not return an error since TxControl matches
 		require.NoError(t, err)
 		// Verify that the returned settings use BeginTx selector (not TxID) for lazy transactions
-		actualControl := settings.TxControl().ToYdbQueryTransactionControl()
+		actualControl := settings.TxControl()
 		require.NotNil(t, actualControl)
 		require.NotNil(t, actualControl.GetBeginTx(), "Expected BeginTx selector for lazy transaction")
 		require.Empty(t, actualControl.GetTxId(), "Expected no TxID for lazy transaction")
 
 		_, err = tx.executeSettings(options.WithTxControl(txControl), options.WithTxControl(txControl))
-		require.ErrorIs(t, err, ErrOptionNotForTxExecute)
+		require.NoError(t, err)
 	})
 
 	t.Run("DifferentTxControlWithLazyTx", func(t *testing.T) {
@@ -719,7 +723,7 @@ func TestTransactionExecuteSettingsWithTxControl(t *testing.T) {
 		// Should not return an error since TxControl matches the original txSettings
 		require.NoError(t, err)
 		// Verify that the returned settings use TxID selector (not BeginTx) for started transactions
-		actualControl := settings.TxControl().ToYdbQueryTransactionControl()
+		actualControl := settings.TxControl()
 		require.NotNil(t, actualControl)
 		require.Equal(t, tx.ID(), actualControl.GetTxId(), "Expected TxID selector to match transaction ID")
 		require.Nil(t, actualControl.GetBeginTx(), "Expected no BeginTx selector for started transaction")

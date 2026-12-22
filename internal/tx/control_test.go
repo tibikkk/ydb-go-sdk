@@ -267,6 +267,10 @@ func TestControlEqual(t *testing.T) {
 }
 
 func TestIsBeginTxWithoutCommit(t *testing.T) {
+	t.Run("EmptyControl", func(t *testing.T) {
+		require.False(t, new(Control).IsBeginTxWithoutCommit())
+	})
+
 	t.Run("BeginTxWithoutCommit", func(t *testing.T) {
 		ctrl := NewControl(BeginTx(WithSerializableReadWrite()))
 		require.True(t, ctrl.IsBeginTxWithoutCommit())
@@ -275,6 +279,7 @@ func TestIsBeginTxWithoutCommit(t *testing.T) {
 	t.Run("BeginTxWithCommit", func(t *testing.T) {
 		ctrl := NewControl(BeginTx(WithSerializableReadWrite()), CommitTx())
 		require.False(t, ctrl.IsBeginTxWithoutCommit())
+		require.False(t, IsBeginTxWithoutCommit(ctrl.ToYdbQueryTransactionControl()))
 	})
 
 	t.Run("SnapshotReadWriteWithoutCommit", func(t *testing.T) {

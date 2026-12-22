@@ -29,10 +29,10 @@ type (
 // and commit in one call, or to [Client.DoTx] for the entire transaction.
 // For [Session.Begin], use the level's TxSettings method.
 //
-// Choose the mode once per call, using an Isolation, [WithTxControl] or [WithTxSettings].
-// Repeating the same option or combining these options in any order returns an error.
-// A transaction ID and [ImplicitTxControl] also count as explicit choices.
-// [WithCommit] does not select a mode. Queries on an open transaction inherit
+// Repeated options, including [WithTxControl] and [WithTxSettings], must agree.
+// For a standalone query, the transaction ID and commit flag must also match.
+// [WithCommit] applies separately. An explicit [ImplicitTxControl] cannot be
+// combined with a level. Queries on an open transaction inherit
 // its isolation level and reject an Isolation option.
 //
 // [OnlineRO], [OnlineROWithInconsistentReads] and [StaleRO] do not support

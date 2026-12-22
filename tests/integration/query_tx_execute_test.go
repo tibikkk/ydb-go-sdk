@@ -173,52 +173,25 @@ func TestQueryTxExecute(t *testing.T) {
 		require.Equal(t, []string{"col1"}, columnNames)
 		require.Equal(t, []string{"Int32"}, columnTypes)
 	})
-	t.Run("OnlineReadOnly", func(t *testing.T) {
-		err := scope.DriverWithLogs().Query().DoTx(scope.Ctx, func(ctx context.Context, tx query.TxActor) (err error) {
-			res, err := tx.Query(ctx, "SELECT 1 AS col1")
-			if err != nil {
-				return err
-			}
-			rs, err := res.NextResultSet(ctx)
-			if err != nil {
-				return err
-			}
-			row, err := rs.NextRow(ctx)
-			if err != nil {
-				return err
-			}
-			var col1 int
-			err = row.ScanNamed(query.Named("col1", &col1))
-			if err != nil {
-				return err
-			}
-			return nil
-		}, query.WithIdempotent(), query.OnlineRO)
-		require.True(t, ydb.IsOperationError(err, Ydb.StatusIds_BAD_REQUEST))
-	})
-	t.Run("StaleReadOnly", func(t *testing.T) {
-		err := scope.DriverWithLogs().Query().DoTx(scope.Ctx, func(ctx context.Context, tx query.TxActor) (err error) {
-			res, err := tx.Query(ctx, "SELECT 1 AS col1")
-			if err != nil {
-				return err
-			}
-			rs, err := res.NextResultSet(ctx)
-			if err != nil {
-				return err
-			}
-			row, err := rs.NextRow(ctx)
-			if err != nil {
-				return err
-			}
-			var col1 int
-			err = row.ScanNamed(query.Named("col1", &col1))
-			if err != nil {
-				return err
-			}
-			return nil
-		}, query.WithIdempotent(), query.StaleRO)
-		require.True(t, ydb.IsOperationError(err, Ydb.StatusIds_BAD_REQUEST))
-	})
+	for _, test := range []struct {
+		name string
+		mode query.Isolation
+	}{
+		{name: "OnlineReadOnly", mode: query.OnlineRO},
+		{name: "OnlineReadOnlyWithInconsistentReads", mode: query.OnlineROWithInconsistentReads},
+		{name: "StaleReadOnly", mode: query.StaleRO},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			called := false
+			err := scope.DriverWithLogs().Query().DoTx(scope.Ctx, func(context.Context, query.TxActor) error {
+				called = true
+
+				return nil
+			}, query.WithIdempotent(), query.WithLazyTx(false), test.mode)
+			require.True(t, ydb.IsOperationError(err, Ydb.StatusIds_BAD_REQUEST))
+			require.False(t, called)
+		})
+	}
 	t.Run("ErrOptionNotForTxExecute", func(t *testing.T) {
 		err := scope.DriverWithLogs().Query().DoTx(scope.Ctx, func(ctx context.Context, tx query.TxActor) (err error) {
 			err = tx.Exec(ctx, "SELECT 1 AS col1",

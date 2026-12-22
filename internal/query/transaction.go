@@ -101,7 +101,7 @@ func (tx *Transaction) QueryResultSet(
 
 	onDone := gtrace.QueryOnTxQueryResultSet(tx.s.trace, &ctx,
 		stack.FunctionID("github.com/ydb-platform/ydb-go-sdk/v3/internal/query.(*Transaction).QueryResultSet"),
-		tx, tx.s, q, txSettings.Label(), txSettings.TxControl().Commit(),
+		tx, tx.s, q, txSettings.Label(), txSettings.TxControl().GetCommitTx(),
 	)
 	defer func() {
 		onDone(finalErr)
@@ -119,7 +119,7 @@ func (tx *Transaction) QueryResultSet(
 			tx.SetTxID(txMeta.GetId())
 		}),
 	}
-	if txSettings.TxControl().Commit() {
+	if txSettings.TxControl().GetCommitTx() {
 		err = tx.waitOnBeforeCommit(ctx)
 		if err != nil {
 			return nil, err
@@ -156,7 +156,7 @@ func (tx *Transaction) QueryRow(
 
 	onDone := gtrace.QueryOnTxQueryRow(tx.s.trace, &ctx,
 		stack.FunctionID("github.com/ydb-platform/ydb-go-sdk/v3/internal/query.(*Transaction).QueryRow"),
-		tx, tx.s, q, txSettings.Label(), txSettings.TxControl().Commit(),
+		tx, tx.s, q, txSettings.Label(), txSettings.TxControl().GetCommitTx(),
 	)
 	defer func() {
 		onDone(finalErr)
@@ -170,7 +170,7 @@ func (tx *Transaction) QueryRow(
 			tx.SetTxID(txMeta.GetId())
 		}),
 	}
-	if txSettings.TxControl().Commit() {
+	if txSettings.TxControl().GetCommitTx() {
 		err := tx.waitOnBeforeCommit(ctx)
 		if err != nil {
 			return nil, err
@@ -226,7 +226,7 @@ func (tx *Transaction) Exec(ctx context.Context, q string, opts ...options.Execu
 
 	onDone := gtrace.QueryOnTxExec(tx.s.trace, &ctx,
 		stack.FunctionID("github.com/ydb-platform/ydb-go-sdk/v3/internal/query.(*Transaction).Exec"),
-		tx.s, tx, q, txSettings.Label(), txSettings.TxControl().Commit(),
+		tx.s, tx, q, txSettings.Label(), txSettings.TxControl().GetCommitTx(),
 	)
 	defer func() {
 		onDone(finalErr)
@@ -245,7 +245,7 @@ func (tx *Transaction) Exec(ctx context.Context, q string, opts ...options.Execu
 		}),
 	}
 
-	if txSettings.TxControl().Commit() {
+	if txSettings.TxControl().GetCommitTx() {
 		err = tx.waitOnBeforeCommit(ctx)
 		if err != nil {
 			return err
@@ -279,7 +279,6 @@ func (tx *Transaction) Exec(ctx context.Context, q string, opts ...options.Execu
 func (tx *Transaction) executeSettings(opts ...options.Execute) (_ executeSettings, finalErr error) {
 	opts = tx.s.withDefaultExecuteOptions(opts...)
 	filteredOpts := make([]options.Execute, 0, len(opts))
-	var matchedTxControl bool
 	for _, opt := range opts {
 		if opt == nil {
 			return nil, xerrors.WithStackTrace(errNilOption)
@@ -296,8 +295,7 @@ func (tx *Transaction) executeSettings(opts ...options.Execute) (_ executeSettin
 				// not against the current txControl() which may use TxID
 				expectedControl := baseTx.NewControl(baseTx.BeginTx(tx.txSettings...))
 
-				if !matchedTxControl && providedControl.Equal(expectedControl) {
-					matchedTxControl = true
+				if providedControl.Equal(expectedControl) {
 					// Matching TxControl - skip it and continue (don't add to filteredOpts)
 					continue
 				}
@@ -329,7 +327,7 @@ func (tx *Transaction) Query(ctx context.Context, q string, opts ...options.Exec
 
 	onDone := gtrace.QueryOnTxQuery(tx.s.trace, &ctx,
 		stack.FunctionID("github.com/ydb-platform/ydb-go-sdk/v3/internal/query.(*Transaction).Query"),
-		tx.s, tx, q, txSettings.Label(), txSettings.TxControl().Commit(),
+		tx.s, tx, q, txSettings.Label(), txSettings.TxControl().GetCommitTx(),
 	)
 	defer func() {
 		onDone(finalErr)
@@ -347,7 +345,7 @@ func (tx *Transaction) Query(ctx context.Context, q string, opts ...options.Exec
 			tx.SetTxID(txMeta.GetId())
 		}),
 	}
-	if txSettings.TxControl().Commit() {
+	if txSettings.TxControl().GetCommitTx() {
 		err = tx.waitOnBeforeCommit(ctx)
 		if err != nil {
 			return nil, err
